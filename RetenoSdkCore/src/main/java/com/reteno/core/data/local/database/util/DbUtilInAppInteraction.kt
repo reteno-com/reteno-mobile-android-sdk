@@ -12,6 +12,7 @@ fun ContentValues.putInAppInteraction(inAppInteractionDb: InAppInteractionDb) {
     put(InAppInteractionSchema.COLUMN_IN_APP_INSTANCE_ID, inAppInteractionDb.messageInstanceId)
     put(InAppInteractionSchema.COLUMN_IN_APP_INTERACTION_STATUS, inAppInteractionDb.status)
     put(InAppInteractionSchema.COLUMN_IN_APP_STATUS_DESCRIPTION, inAppInteractionDb.statusDescription)
+    put(InAppInteractionSchema.COLUMN_IN_APP_SERVER_ASSIGNED_IID, inAppInteractionDb.serverAssignedIid)
 }
 
 fun Cursor.getInAppInteraction(): InAppInteractionDb = InAppInteractionDb(
@@ -21,4 +22,5 @@ fun Cursor.getInAppInteraction(): InAppInteractionDb = InAppInteractionDb(
     messageInstanceId = getLong(getColumnIndex(InAppInteractionSchema.COLUMN_IN_APP_INSTANCE_ID)),
     status = getString(getColumnIndex(InAppInteractionSchema.COLUMN_IN_APP_INTERACTION_STATUS)),
     statusDescription = getStringOrNull(getColumnIndex(InAppInteractionSchema.COLUMN_IN_APP_STATUS_DESCRIPTION)),
+    serverAssignedIid = getInt(getColumnIndex(InAppInteractionSchema.COLUMN_IN_APP_SERVER_ASSIGNED_IID)) != 0,
 )

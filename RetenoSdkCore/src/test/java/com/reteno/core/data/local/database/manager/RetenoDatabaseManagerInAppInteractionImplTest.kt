@@ -48,6 +48,20 @@ internal class RetenoDatabaseManagerInAppInteractionImplTest {
     }
 
     @Test
+    fun `should read back whether the server assigned the iid of stored interactions`() = runUnitTest {
+        withSut {
+            given()
+            store(interaction("generated"), interaction("assigned").copy(serverAssignedIid = true))
+
+            whenn()
+            val flags = sut.getInteractions().map { it.interactionId to it.serverAssignedIid }
+
+            then()
+            assertEquals(listOf("generated" to false, "assigned" to true), flags)
+        }
+    }
+
+    @Test
     fun `should tell whether an interaction was deleted`() = runUnitTest {
         withSut {
             given()
