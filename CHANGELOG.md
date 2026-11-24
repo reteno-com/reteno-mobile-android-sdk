@@ -7,8 +7,29 @@
 - `Reteno.useDeviceLanguage()` stops using the `languageCode` set in user attributes as the device's language and
   returns to automatic detection. The contact keeps the last `languageCode` it was given. Without such a
   `languageCode` the call does nothing.
+- In-app messages a workflow sends to one contact. The in-app list can now contain such deliveries next to ordinary
+  in-app messages, each with the interaction id (`iid`) the server assigned, an expiry and a priority. Before a
+  delivery is shown, its content and personalisation are loaded from the server again; a delivery the server no
+  longer offers is skipped and the next eligible in-app message is shown instead. Its opened and failed
+  interactions are sent with the server's `iid` and `serverAssignedIid: true`, and clicks with the server's `iid`.
+  A delivery is shown at most once: it is not offered again after it was opened or failed, after it expired, or after
+  the external user id changed. Deliveries are never stored for offline display. The SDK version must be allowed for
+  deliveries on the server.
 
 ### Changed
+
+- In-app messages with a higher server priority are shown first; among equal priorities the newest message wins, as
+  before.
+- An in-app message counts as opened (the opened interaction and the show counted by frequency rules) when it is
+  presented on screen, not when its content has loaded. An in-app message whose screen never becomes ready is no
+  longer reported as opened.
+- The local database moves to version 12: in-app interactions waiting to be sent store whether the server assigned
+  their `iid`. Stored rows are kept and read as SDK-generated.
+- Models that were public only for technical reasons gained fields, which changes their constructors and `copy`:
+  `InAppMessage` (`delivery`, `priority`), `InAppMessageResponse` (`iid`, `expiresAt`, `priority`),
+  `InAppMessageContent` (`iid`, `personalisation`), `InAppMessagesContentRequest` (`messages`;
+  `messageInstanceIds` is now nullable), `InAppInteraction` and `InAppInteractionDb` (`serverAssignedIid`). New:
+  `InAppDelivery`, `InAppDeliveryContentRequest`.
 
 - The device's `languageCode` follows the language the app shows instead of `Locale.getDefault()`, which Android
   resets to the system language on every configuration change, so the device language flipped between the app's and
