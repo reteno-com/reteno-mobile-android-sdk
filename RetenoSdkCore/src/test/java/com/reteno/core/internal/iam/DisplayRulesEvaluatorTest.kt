@@ -6,6 +6,7 @@ import com.reteno.core.data.remote.model.iam.displayrules.frequency.FrequencyRul
 import com.reteno.core.data.remote.model.iam.displayrules.schedule.ScheduleRule
 import com.reteno.core.data.remote.model.iam.message.InAppMessage
 import com.reteno.core.fixtures.FakeLogSink
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubInAppContent
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.fixtures.stubSegment
@@ -50,6 +51,19 @@ internal class DisplayRulesEvaluatorTest {
 
         then()
         assertEquals(DisplayDecision.NO_CONTENT, decision)
+    }
+
+    @Test
+    fun `should not require content of a delivery whose content is loaded when it is chosen`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val message = stubInAppMessage(content = null, delivery = stubDelivery())
+
+        whenn()
+        val decision = fixture.decide(message)
+
+        then()
+        assertEquals(DisplayDecision.SHOW, decision)
     }
 
     @Test

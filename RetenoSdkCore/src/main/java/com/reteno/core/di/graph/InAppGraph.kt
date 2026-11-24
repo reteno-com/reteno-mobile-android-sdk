@@ -4,6 +4,7 @@ import com.reteno.core.di.ActionCore
 import com.reteno.core.di.ActionGraph
 import com.reteno.core.di.SdkInfrastructure
 import com.reteno.core.di.route.InAppRouter
+import com.reteno.core.internal.action.iam.AuthorizeInAppDeliveryAction
 import com.reteno.core.internal.action.iam.CheckInAppSegments
 import com.reteno.core.internal.action.iam.CheckInAppSegmentsAction
 import com.reteno.core.internal.action.iam.FetchInAppMessagesAction
@@ -62,8 +63,13 @@ internal class InAppGraph(
             sessionHandler = infrastructure.sessionHandler,
             display = inAppPresenter,
             lock = inAppTriggerLock,
+            authorizeDelivery = authorizeInAppDelivery,
             runner = core.runner
         )
+    }
+
+    private val authorizeInAppDelivery: AuthorizeInAppDeliveryAction by lazy {
+        AuthorizeInAppDeliveryAction(core.api, inAppMessagesState, core.clock, core.runner)
     }
 
     val inAppTriggers: InAppTriggers by lazy {
@@ -88,7 +94,7 @@ internal class InAppGraph(
     }
 
     val pauseInApps: PauseInAppMessagesAction by lazy {
-        PauseInAppMessagesAction(inAppMessagesState, inAppPresenter, core.runner)
+        PauseInAppMessagesAction(inAppMessagesState, inAppPresenter, authorizeInAppDelivery, core.runner)
     }
 
     val setInAppPauseBehaviour: SetInAppPauseBehaviourAction by lazy {
@@ -104,6 +110,7 @@ internal class InAppGraph(
             api = core.api,
             cache = inAppCache,
             prefs = infrastructure.prefs,
+            inAppInteractionsDb = infrastructure.db.inAppInteractionsDb,
             checkSegments = checkInAppSegments,
             state = inAppMessagesState,
             dispatchers = core.dispatchers,
@@ -134,7 +141,8 @@ internal class InAppGraph(
             remoteLog = core.remoteLog,
             scope = core.scope,
             dispatchers = core.dispatchers,
-            newId = core.newId
+            newId = core.newId,
+            state = inAppMessagesState
         )
     }
 

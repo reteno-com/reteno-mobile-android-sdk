@@ -3,12 +3,16 @@ package com.reteno.core.internal.action.iam
 import com.reteno.core.features.iam.InAppPauseBehaviour
 import com.reteno.core.fixtures.RecordingInAppDisplay
 import com.reteno.core.fixtures.TestActionRunner
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.internal.iam.InAppMessagesStateImpl
 import com.reteno.test.given
 import com.reteno.test.runUnitTest
 import com.reteno.test.then
 import com.reteno.test.whenn
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
 import kotlinx.coroutines.test.TestScope
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -21,8 +25,15 @@ internal class PauseInAppMessagesActionTest {
         val display = RecordingInAppDisplay()
         val shown = display.shown
         val traced = TestActionRunner(scope)
-        val sut = PauseInAppMessagesAction(state, display, traced.runner)
+        val authorizeDelivery = mockk<AuthorizeInAppDelivery>()
+        val sut = PauseInAppMessagesAction(state, display, authorizeDelivery, traced.runner)
         val setBehaviour = SetInAppPauseBehaviourAction(state, traced.runner)
+
+        fun postponedDelivery(allowed: Result<Boolean>) {
+            coEvery { authorizeDelivery(any(), any()) } returns allowed
+            state.setPaused(true)
+            state.postponeIfPaused(DELIVERY_MESSAGE)
+        }
     }
 
     @Test
@@ -49,6 +60,46 @@ internal class PauseInAppMessagesActionTest {
 
         then()
         assertEquals(listOf(4L), fixture.shown)
+    }
+
+    @Test
+    fun `should load content of a postponed delivery from server again before showing it`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.postponedDelivery(allowed = Result.success(true))
+
+        whenn()
+        fixture.sut(paused = false)
+
+        then()
+        coVerify(exactly = 1) { fixture.authorizeDelivery(DELIVERY_MESSAGE, DELIVERY) }
+        assertEquals(listOf(DELIVERY_MESSAGE.messageId), fixture.shown)
+    }
+
+    @Test
+    fun `should drop postponed delivery the server no longer allows`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.postponedDelivery(allowed = Result.success(false))
+
+        whenn()
+        fixture.sut(paused = false)
+
+        then()
+        assertTrue(fixture.shown.isEmpty())
+    }
+
+    @Test
+    fun `should drop postponed delivery whose content cannot be read`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.postponedDelivery(allowed = Result.failure(IllegalStateException("broken")))
+
+        whenn()
+        fixture.sut(paused = false)
+
+        then()
+        assertTrue(fixture.shown.isEmpty())
     }
 
     @Test
@@ -120,5 +171,10 @@ internal class PauseInAppMessagesActionTest {
 
         then()
         assertTrue(fixture.traced.sink.lines.any { it.contains("nothing postponed to show") })
+    }
+
+    private companion object {
+        val DELIVERY = stubDelivery()
+        val DELIVERY_MESSAGE = stubInAppMessage(messageId = 5, delivery = DELIVERY)
     }
 }
