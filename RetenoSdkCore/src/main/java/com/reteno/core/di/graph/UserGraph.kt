@@ -30,6 +30,7 @@ internal class UserGraph(
             sdk = graph.init.sdk,
             sessionHandler = infrastructure.sessionHandler,
             remoteLog = core.remoteLog,
+            inAppState = graph.inApp.inAppMessagesState,
             dispatchers = core.dispatchers
         )
     }
