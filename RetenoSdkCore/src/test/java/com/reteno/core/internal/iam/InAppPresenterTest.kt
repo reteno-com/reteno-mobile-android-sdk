@@ -13,6 +13,7 @@ import com.reteno.core.features.iam.InAppPauseBehaviour
 import com.reteno.core.fixtures.FakeInAppScreen
 import com.reteno.core.fixtures.FakeRemoteLog
 import com.reteno.core.fixtures.RecordingInAppLifecycleCallback
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.fixtures.testDispatchers
 import com.reteno.core.internal.action.iam.DisplayOffer
@@ -52,6 +53,7 @@ internal class InAppPresenterTest {
         val clicks = mutableListOf<Triple<String, InteractionAction, Boolean>>()
         val shown = mutableListOf<Long>()
         val remoteLog = FakeRemoteLog()
+        val state = InAppMessagesStateImpl()
         private var nextId = 0
         val sut = InAppPresenter(
             screen = screen,
@@ -78,7 +80,8 @@ internal class InAppPresenterTest {
             remoteLog = remoteLog,
             scope = scope.workScope(),
             dispatchers = dispatchers,
-            newId = { "generated-${++nextId}" }
+            newId = { "generated-${++nextId}" },
+            state = state
         )
 
         init {
@@ -317,6 +320,123 @@ internal class InAppPresenterTest {
         assertEquals("generated-1", opened.interactionId)
         assertEquals(11L, opened.messageInstanceId)
         assertEquals(InAppInteractionStatus.OPENED, opened.status)
+        assertFalse(opened.serverAssignedIid)
+    }
+
+    @Test
+    fun `should not record opened interaction or count show before the in-app is presented`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).showing()
+        fixture.screen.canPresent = false
+
+        whenn()
+        fixture.widget(INIT_SUCCESS)
+
+        then()
+        assertTrue(fixture.inAppInteractions.isEmpty())
+        assertTrue(fixture.shown.isEmpty())
+    }
+
+    @Test
+    fun `should record opened interaction and count show once the in-app is presented`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).showing()
+        fixture.screen.canPresent = false
+        fixture.widget(INIT_SUCCESS)
+
+        whenn()
+        fixture.screen.canPresent = true
+        advanceTimeBy(InAppPresenter.READY_CHECK_DELAY_MILLIS)
+        runCurrent()
+
+        then()
+        assertEquals(listOf(InAppInteractionStatus.OPENED), fixture.inAppInteractions.map { it.status })
+        assertEquals(listOf(1L), fixture.shown)
+    }
+
+    @Test
+    fun `should not record opened interaction when the screen fails to present the in-app`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).showing()
+        fixture.screen.presents = false
+
+        whenn()
+        fixture.widget(INIT_SUCCESS)
+
+        then()
+        assertTrue(fixture.inAppInteractions.isEmpty())
+    }
+
+    @Test
+    fun `should record opened interaction once when the in-app is presented again in another activity`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture(this).displayed()
+
+            whenn()
+            fixture.screen.events!!.onActivityStarted()
+            runCurrent()
+
+            then()
+            assertEquals(1, fixture.inAppInteractions.size)
+            assertEquals(listOf(1L), fixture.shown)
+        }
+
+    @Test
+    fun `should record opened delivery under its server-assigned iid`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).showing(DELIVERY_MESSAGE)
+
+        whenn()
+        fixture.widget(INIT_SUCCESS)
+
+        then()
+        val opened = fixture.inAppInteractions.single()
+        assertEquals(
+            listOf(DELIVERY_IID, InAppInteractionStatus.OPENED, true),
+            listOf(opened.interactionId, opened.status, opened.serverAssignedIid)
+        )
+    }
+
+    @Test
+    fun `should retire delivery once it is presented`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).showing(DELIVERY_MESSAGE)
+
+        whenn()
+        fixture.widget(INIT_SUCCESS)
+
+        then()
+        assertTrue(fixture.state.isDeliveryRetired(DELIVERY_IID))
+    }
+
+    @Test
+    fun `should record failed delivery under its server-assigned iid and retire it`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).showing(DELIVERY_MESSAGE)
+
+        whenn()
+        fixture.widget("""{"type":"WIDGET_INIT_FAILED","payload":{"reason":"script error"}}""")
+
+        then()
+        val failed = fixture.inAppInteractions.single()
+        assertEquals(
+            listOf(DELIVERY_IID, InAppInteractionStatus.FAILED, true),
+            listOf(failed.interactionId, failed.status, failed.serverAssignedIid)
+        )
+        assertTrue(fixture.state.isDeliveryRetired(DELIVERY_IID))
+    }
+
+    @Test
+    fun `should record click on delivery under its server-assigned iid`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed(DELIVERY_MESSAGE)
+
+        whenn()
+        fixture.widget(BUTTON_CLICK)
+
+        then()
+        assertEquals(listOf(DELIVERY_IID), fixture.clicks.map { it.first })
     }
 
     @Test
@@ -647,6 +767,7 @@ internal class InAppPresenterTest {
         val failed = fixture.inAppInteractions.single()
         assertEquals(InAppInteractionStatus.FAILED, failed.status)
         assertEquals("script error", failed.statusDescription)
+        assertFalse(failed.serverAssignedIid)
         assertEquals("destroy", fixture.screen.calls.last())
     }
 
@@ -1426,6 +1547,8 @@ internal class InAppPresenterTest {
         const val CLOSE_BUTTON = """{"type":"CLOSE_WIDGET","payload":{"targetComponentId":"btn"}}"""
         const val BUTTON_CLICK = """{"type":"CLICK","payload":{"targetComponentId":"btn"}}"""
         val MESSAGE = stubInAppMessage(messageId = 1).copy(messageInstanceId = 11)
+        const val DELIVERY_IID = "11111111-1111-4111-8111-111111111111"
+        val DELIVERY_MESSAGE = stubInAppMessage(messageId = 5, delivery = stubDelivery(DELIVERY_IID))
         val HTML = IamFetchResult("html-1", "<html/>", InAppLayoutType.FULL, InAppLayoutParams(Position.TOP))
         val PUSH_HTML = HTML.copy(id = "html-2")
     }
