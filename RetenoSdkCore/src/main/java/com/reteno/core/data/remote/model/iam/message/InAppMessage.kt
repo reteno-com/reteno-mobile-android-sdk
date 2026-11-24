@@ -10,5 +10,14 @@ data class InAppMessage(
     val displayRules: DisplayRules,
     var content: InAppMessageContent? = null,
     var lastShowTime: Long? = null,
-    var showCount: Long = 0
+    var showCount: Long = 0,
+    val delivery: InAppDelivery? = null,
+    val priority: Int = DEFAULT_IN_APP_PRIORITY
 )
+
+data class InAppDelivery(
+    val iid: String,
+    val expiresAt: Long
+)
+
+internal const val DEFAULT_IN_APP_PRIORITY = 10

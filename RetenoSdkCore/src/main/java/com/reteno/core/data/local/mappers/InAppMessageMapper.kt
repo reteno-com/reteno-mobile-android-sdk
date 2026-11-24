@@ -8,6 +8,8 @@ import com.reteno.core.data.remote.mapper.fromJson
 import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncRuleRetryParams
 import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncRulesCheckError
 import com.reteno.core.data.remote.model.iam.displayrules.async.SegmentRule
+import com.reteno.core.data.remote.model.iam.message.DEFAULT_IN_APP_PRIORITY
+import com.reteno.core.data.remote.model.iam.message.InAppDelivery
 import com.reteno.core.data.remote.model.iam.message.InAppMessage
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutParams
@@ -15,13 +17,21 @@ import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLa
 import com.reteno.core.data.remote.model.iam.message.InAppMessageResponse
 import com.reteno.core.util.InAppMessageUtil
 import com.reteno.core.util.toTimeUnit
+import java.time.Instant
 
 internal fun InAppMessageResponse.toInAppMessage() = InAppMessage(
     messageId = messageId,
     messageInstanceId = messageInstanceId,
     displayRulesJson = displayRules,
-    displayRules = InAppMessageUtil.parseRules(displayRules)
+    displayRules = InAppMessageUtil.parseRules(displayRules),
+    delivery = deliveryOf(this),
+    priority = priority ?: DEFAULT_IN_APP_PRIORITY
 )
+
+private fun deliveryOf(response: InAppMessageResponse): InAppDelivery? {
+    val iid: String = response.iid ?: return null
+    return InAppDelivery(iid = iid, expiresAt = Instant.parse(response.expiresAt).toEpochMilli())
+}
 
 internal fun List<InAppMessageResponse>.mapResponseToInAppMessages(): List<InAppMessage> {
     return mapNotNull { message ->
