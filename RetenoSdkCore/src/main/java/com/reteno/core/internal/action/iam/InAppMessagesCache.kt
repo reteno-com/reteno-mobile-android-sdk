@@ -21,15 +21,18 @@ internal class InAppMessagesCache(
     suspend fun replaceAll(messages: List<InAppMessage>) = writes.withLock {
         withContext(dispatchers.io) {
             inAppDb.deleteAllInAppMessages()
-            inAppDb.insertInAppMessages(messages.map { it.toDB() })
+            inAppDb.insertInAppMessages(ordinaryRows(messages))
         }
     }
 
     suspend fun update(messages: List<InAppMessage>) = writes.withLock {
         withContext(dispatchers.io) {
-            val rows = messages.map { it.toDB() }
+            val rows = ordinaryRows(messages)
             inAppDb.deleteInAppMessages(rows)
             inAppDb.insertInAppMessages(rows)
         }
     }
+
+    private fun ordinaryRows(messages: List<InAppMessage>): List<InAppMessageDb> =
+        messages.filter { it.delivery == null }.map { it.toDB() }
 }
