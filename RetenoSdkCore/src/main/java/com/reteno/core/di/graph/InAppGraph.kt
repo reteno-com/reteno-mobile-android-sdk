@@ -40,7 +40,7 @@ internal class InAppGraph(
     val inAppQueue by lazy { SerialQueue(core.scope, "InApp", core.logSink) }
 
     private val inAppCache by lazy {
-        InAppMessagesCache(infrastructure.db.inAppMessagesDb, core.dispatchers)
+        InAppMessagesCache(infrastructure.db.inAppMessagesDb, infrastructure.db.transactions, core.dispatchers)
     }
 
     val inAppDisplayRules: InAppDisplayRules by lazy {

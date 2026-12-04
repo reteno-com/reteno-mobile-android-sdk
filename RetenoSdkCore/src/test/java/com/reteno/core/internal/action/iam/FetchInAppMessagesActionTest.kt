@@ -9,6 +9,7 @@ import com.reteno.core.data.local.sharedpref.SharedPrefsManager
 import com.reteno.core.data.remote.api.ApiContract
 import com.reteno.core.data.remote.api.HttpMethod
 import com.reteno.core.data.remote.model.iam.message.InAppMessage
+import com.reteno.core.fixtures.FakeDatabaseTransactions
 import com.reteno.core.fixtures.FakeRestClient
 import com.reteno.core.fixtures.SentRequest
 import com.reteno.core.fixtures.TestActionRunner
@@ -50,7 +51,7 @@ internal class FetchInAppMessagesActionTest {
         var observationsReadOnIo = false
         val sut = FetchInAppMessagesAction(
             api = rest.api(dispatchers),
-            cache = InAppMessagesCache(inAppDb, dispatchers),
+            cache = InAppMessagesCache(inAppDb, FakeDatabaseTransactions(), dispatchers),
             prefs = prefs,
             inAppInteractionsDb = inAppInteractionsDb,
             checkSegments = checkSegments,

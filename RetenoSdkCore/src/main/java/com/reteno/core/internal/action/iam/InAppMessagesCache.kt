@@ -1,6 +1,8 @@
 package com.reteno.core.internal.action.iam
 
+import com.reteno.core.data.local.database.DatabaseTransactions
 import com.reteno.core.data.local.database.manager.RetenoDatabaseManagerInAppMessages
+import com.reteno.core.data.local.database.schema.InAppMessageSchema
 import com.reteno.core.data.local.mappers.toDB
 import com.reteno.core.data.local.model.iam.InAppMessageDb
 import com.reteno.core.data.remote.model.iam.message.InAppMessage
@@ -11,6 +13,7 @@ import kotlinx.coroutines.withContext
 
 internal class InAppMessagesCache(
     private val inAppDb: RetenoDatabaseManagerInAppMessages,
+    private val transactions: DatabaseTransactions,
     private val dispatchers: RetenoDispatchers
 ) {
 
@@ -20,16 +23,20 @@ internal class InAppMessagesCache(
 
     suspend fun replaceAll(messages: List<InAppMessage>) = writes.withLock {
         withContext(dispatchers.io) {
-            inAppDb.deleteAllInAppMessages()
-            inAppDb.insertInAppMessages(ordinaryRows(messages))
+            transactions.transaction(InAppMessageSchema.TABLE_NAME) {
+                inAppDb.deleteAllInAppMessages()
+                inAppDb.insertInAppMessages(ordinaryRows(messages))
+            }
         }
     }
 
     suspend fun update(messages: List<InAppMessage>) = writes.withLock {
         withContext(dispatchers.io) {
             val rows = ordinaryRows(messages)
-            inAppDb.deleteInAppMessages(rows)
-            inAppDb.insertInAppMessages(rows)
+            transactions.transaction(InAppMessageSchema.TABLE_NAME) {
+                inAppDb.deleteInAppMessages(rows)
+                inAppDb.insertInAppMessages(rows)
+            }
         }
     }
 

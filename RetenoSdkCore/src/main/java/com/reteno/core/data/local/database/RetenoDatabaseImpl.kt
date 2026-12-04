@@ -188,6 +188,11 @@ internal class RetenoDatabaseImpl(
             it.delete(table, whereClause, whereArgs)
         }
 
+    override fun transaction(table: String, change: () -> Unit) =
+        write("transaction", table, failed = Unit) {
+            change()
+        }
+
     override fun getRowCount(tableName: String, whereClause: String?, whereArgs: Array<String?>?): Long =
         try {
             DatabaseUtils.queryNumEntries(openWithRetries(), tableName, whereClause, whereArgs)

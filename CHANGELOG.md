@@ -55,6 +55,13 @@
 - Responses sent with `Content-Encoding: gzip` are unpacked before they are read. Requests with a body (POST, PUT)
   ask for gzip explicitly, so Android's HTTP stack passed such answers on still compressed and they could not be
   read.
+- The in-app base HTML is updated again when a new version is published. 2.12.0 asked for gzip on HEAD requests too:
+  the version check of the base HTML is one, the CDN answered it with `Content-Encoding: gzip` and no body, and
+  reading that empty answer failed, so apps kept the HTML bundled with the SDK or downloaded before. HEAD requests no
+  longer ask for gzip, and their answers are never read as a body.
+- Cached in-app messages and their show history are no longer lost when the app is stopped while the cache is being
+  rewritten, so an in-app message limited by a frequency rule (for example once per app) is not shown again. The cache
+  is replaced in one database transaction.
 - Opening the app from a push notification on Android 12+ (apps targeting API 31+) shows the app's own splash screen
   again. The activity that handles the click (`RetenoNotificationClickedActivity`) is now translucent and finishes
   before it opens the app or the link, so Android shows the splash screen of the opened activity (for example

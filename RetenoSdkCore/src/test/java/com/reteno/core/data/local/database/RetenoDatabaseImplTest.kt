@@ -123,6 +123,8 @@ internal class RetenoDatabaseImplTest {
         fun count(database: RetenoDatabaseImpl, table: String): Long = database.getRowCount(table)
     }
 
+    private class ProcessStopped : RuntimeException()
+
     private fun device(deviceId: String = "device-1") = ContentValues().apply {
         put(DeviceSchema.COLUMN_DEVICE_ID, deviceId)
         put(DeviceSchema.COLUMN_CATEGORY, "MOBILE")
@@ -237,6 +239,66 @@ internal class RetenoDatabaseImplTest {
 
         then()
         assertEquals(Triple(1, 2L, 0L), Triple(deleted, remaining, unmatched))
+    }
+
+    @Test
+    fun `should apply every change of a transaction that completes`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val stored = fixture.withDatabase { db ->
+            db.insertMultiple(DeviceSchema.TABLE_NAME, contentValues = listOf(device("a"), device("b")))
+            db.transaction(DeviceSchema.TABLE_NAME) {
+                db.delete(DeviceSchema.TABLE_NAME)
+                db.insertMultiple(DeviceSchema.TABLE_NAME, contentValues = listOf(device("c")))
+            }
+            fixture.values(db, "SELECT ${DeviceSchema.COLUMN_DEVICE_ID} FROM ${DeviceSchema.TABLE_NAME}")
+        }
+
+        then()
+        assertEquals(listOf("c"), stored)
+    }
+
+    @Test
+    fun `should keep stored rows when a transaction stops part way`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val (stopped, stored) = fixture.withDatabase { db ->
+            db.insertMultiple(DeviceSchema.TABLE_NAME, contentValues = listOf(device("a"), device("b")))
+            val stopped = runCatching {
+                db.transaction(DeviceSchema.TABLE_NAME) {
+                    db.delete(DeviceSchema.TABLE_NAME)
+                    throw ProcessStopped()
+                }
+            }
+            stopped to fixture.count(db, DeviceSchema.TABLE_NAME)
+        }
+
+        then()
+        assertTrue(stopped.exceptionOrNull() is ProcessStopped)
+        assertEquals(2L, stored)
+    }
+
+    @Test
+    fun `should undo the whole transaction when one of its writes fails`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val stored = fixture.withDatabase { db ->
+            db.insertMultiple(DeviceSchema.TABLE_NAME, contentValues = listOf(device("a"), device("b")))
+            db.transaction(DeviceSchema.TABLE_NAME) {
+                db.delete(DeviceSchema.TABLE_NAME)
+                db.delete(MISSING_TABLE)
+            }
+            fixture.count(db, DeviceSchema.TABLE_NAME)
+        }
+
+        then()
+        assertEquals(2L, stored)
     }
 
     @Test
@@ -582,6 +644,7 @@ internal class RetenoDatabaseImplTest {
         )
 
         private const val HISTORY = "database/history"
+        private const val MISSING_TABLE = "Missing"
         private const val IN_APP_MESSAGES_AS_VIEW = "CREATE VIEW InAppMessage AS SELECT 1 AS row_id"
         private const val SDK_TABLES_SQL =
             "SELECT name, sql FROM sqlite_master WHERE type='table' AND name <> 'android_metadata'"

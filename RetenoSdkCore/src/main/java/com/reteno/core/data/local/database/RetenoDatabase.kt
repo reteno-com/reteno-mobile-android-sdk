@@ -3,7 +3,12 @@ package com.reteno.core.data.local.database
 import android.content.ContentValues
 import android.database.Cursor
 
-internal interface RetenoDatabase {
+internal interface DatabaseTransactions {
+
+    fun transaction(table: String, change: () -> Unit)
+}
+
+internal interface RetenoDatabase : DatabaseTransactions {
 
     fun query(
         table: String, columns: Array<String>, selection: String? = null,

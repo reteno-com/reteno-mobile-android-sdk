@@ -63,7 +63,11 @@ internal class RestClientImpl(
                 write(connection.outputStream, body)
             }
             val code = connection.responseCode
-            if (code == HTTP_OK || code == HTTP_MOVED_PERMANENTLY || code == HTTP_FOUND) {
+            val succeeded = code == HTTP_OK || code == HTTP_MOVED_PERMANENTLY || code == HTTP_FOUND
+            if (!method.answersWithBody) {
+                return if (succeeded) Success(code, connection.headerFields, "") else Failure(code, null)
+            }
+            if (succeeded) {
                 return Success(code, connection.headerFields, connection.readText(connection.inputStream))
             }
             return Failure(code, connection.errorStream?.let { connection.readText(it) })
@@ -86,7 +90,7 @@ internal class RestClientImpl(
         }
         setRequestProperty(HEADER_ACCEPT, HEADER_ACCEPT_VALUE)
         setRequestProperty(HEADER_CONTENT, HEADER_CONTENT_VALUE)
-        if (method != HttpMethod.GET) {
+        if (method.sendsBody) {
             setRequestProperty(HEADER_ENCODING, HEADER_ENCODING_VALUE)
             setChunkedStreamingMode(0)
         }

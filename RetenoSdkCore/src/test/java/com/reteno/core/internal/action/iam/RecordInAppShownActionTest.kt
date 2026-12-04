@@ -3,6 +3,7 @@ package com.reteno.core.internal.action.iam
 import com.reteno.core.data.local.database.manager.RetenoDatabaseManagerInAppMessages
 import com.reteno.core.data.local.model.iam.InAppMessageDb
 import com.reteno.core.data.remote.model.iam.displayrules.frequency.FrequencyRule
+import com.reteno.core.fixtures.FakeDatabaseTransactions
 import com.reteno.core.fixtures.TestActionRunner
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.fixtures.testDispatchers
@@ -28,7 +29,7 @@ internal class RecordInAppShownActionTest {
         val saved = mutableListOf<List<InAppMessageDb>>()
         var savedOnIo = false
         val sut = RecordInAppShownAction(
-            cache = InAppMessagesCache(inAppDb, dispatchers),
+            cache = InAppMessagesCache(inAppDb, FakeDatabaseTransactions(), dispatchers),
             clock = { NOW },
             lock = Mutex(),
             runner = traced.runner

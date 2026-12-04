@@ -1,5 +1,6 @@
 package com.reteno.core.di
 
+import com.reteno.core.data.local.database.DatabaseTransactions
 import com.reteno.core.data.local.database.RetenoDatabase
 import com.reteno.core.data.local.database.manager.RetenoDatabaseManager
 import com.reteno.core.data.local.database.manager.RetenoDatabaseManagerAppInbox
@@ -35,7 +36,8 @@ internal class DatabaseManagers(
     val recomEventsDb: RetenoDatabaseManagerRecomEvents,
     val wrappedLinksDb: RetenoDatabaseManagerWrappedLink,
     val logEventsDb: RetenoDatabaseManagerLogEvent,
-    val databaseManager: RetenoDatabaseManager
+    val databaseManager: RetenoDatabaseManager,
+    val transactions: DatabaseTransactions
 )
 
 internal fun databaseManagers(database: RetenoDatabase): DatabaseManagers {
@@ -69,6 +71,7 @@ internal fun databaseManagers(database: RetenoDatabase): DatabaseManagers {
             wrappedLinksDb,
             logEventsDb,
             inAppInteractionsDb
-        )
+        ),
+        transactions = database
     )
 }
