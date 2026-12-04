@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.reteno.core.R
 import com.reteno.core.fixtures.CountingDispatcher
+import com.reteno.core.internal.action.iam.BUNDLED_BASE_HTML_VERSION
 import com.reteno.core.internal.coroutine.RetenoDispatchers
 import com.reteno.test.given
 import com.reteno.test.runUnitTest
@@ -69,6 +70,31 @@ internal class FileManagerTest {
     }
 
     @Test
+    fun `should bundle the base html version the sdk assumes when none was downloaded`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+
+        whenn()
+        val html = fixture.bundledBaseHtml()
+
+        then()
+        assertTrue(html.contains(BUNDLED_BASE_HTML_VERSION)) { "bundled base html is not $BUNDLED_BASE_HTML_VERSION" }
+    }
+
+    @Test
+    fun `should bundle base html that strips scripts and event handlers from rendered text`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+
+        whenn()
+        val html = fixture.bundledBaseHtml()
+
+        then()
+        val sanitizer = listOf(REMOVES_SCRIPT_AND_STYLE, REMOVES_EVENT_HANDLERS).map { html.contains(it) }
+        assertEquals(listOf(true, true), sanitizer)
+    }
+
+    @Test
     fun `should read bundled base html until one is saved`() = runUnitTest {
         given()
         val fixture = SutFixture(this)
@@ -109,5 +135,7 @@ internal class FileManagerTest {
 
     companion object {
         private const val BASE_HTML = "<html>Привіт</html>"
+        private const val REMOVES_SCRIPT_AND_STYLE = "querySelectorAll('script, style"
+        private const val REMOVES_EVENT_HANDLERS = "name.startsWith(\"on\")&&t.removeAttribute"
     }
 }

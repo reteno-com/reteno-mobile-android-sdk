@@ -15,6 +15,7 @@ import com.reteno.core.data.remote.model.iam.message.InAppMessageContent
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutParams
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutParams.Position
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutType
+import com.reteno.core.data.remote.model.iam.message.InAppMessageListResponse
 import com.reteno.core.data.remote.model.iam.message.InAppMessageResponse
 import com.reteno.core.fixtures.stubInAppContent
 import com.reteno.core.fixtures.stubInAppMessage
@@ -92,6 +93,19 @@ internal class InAppMessageMapperTest {
 
         then()
         assertEquals(listOf(null, 10), listOf(message.delivery, message.priority))
+    }
+
+    @Test
+    fun `should give server messages and deliveries sent without priority the default priority`() = runUnitTest {
+        given()
+        val response = WITHOUT_PRIORITY_JSON.fromJson<InAppMessageListResponse>()
+
+        whenn()
+        val messages = response.messages.mapResponseToInAppMessages()
+
+        then()
+        val expected = listOf(listOf(false, 10), listOf(true, 10))
+        assertEquals(expected, messages.map { listOf(it.delivery != null, it.priority) })
     }
 
     @Test
@@ -468,6 +482,10 @@ internal class InAppMessageMapperTest {
 
     private companion object {
         const val DELIVERY_IID = "11111111-1111-4111-8111-111111111111"
+        const val WITHOUT_PRIORITY_JSON = """{"messages":[""" +
+            """{"messageId":1,"messageInstanceId":11,"displayRules":{}},""" +
+            """{"messageId":2,"messageInstanceId":12,"displayRules":{},"iid":"$DELIVERY_IID",""" +
+            """"expiresAt":"2026-11-14T10:00:00Z"}]}"""
         val SEGMENT_RULES: JsonObject = JsonParser.parseString(
             """{"ASYNC":{"IS_IN_SEGMENT":{"enabled":true,"segmentId":42}}}"""
         ).asJsonObject

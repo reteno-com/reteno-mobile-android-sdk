@@ -72,6 +72,11 @@
 - Cached in-app messages and their show history are no longer lost when the app is stopped while the cache is being
   rewritten, so an in-app message limited by a frequency rule (for example once per app) is not shown again. The cache
   is replaced in one database transaction.
+- The in-app base HTML bundled with the SDK is updated to the version the CDN serves (`20261202-0949-1136f35`). Apps
+  show in-app messages with the bundled HTML until the first download succeeds, and keep it when the download fails
+  (always in 2.12.0 and 2.12.1). The old bundled HTML put the text of an in-app message, personalisation included,
+  into the page without sanitizing it; the new one removes scripts, styles and event handlers from that text, as the
+  CDN version does.
 - Opening the app from a push notification on Android 12+ (apps targeting API 31+) shows the app's own splash screen
   again. The activity that handles the click (`RetenoNotificationClickedActivity`) is now translucent and finishes
   before it opens the app or the link, so Android shows the splash screen of the opened activity (for example
