@@ -131,8 +131,8 @@ internal class InAppPresenter(
             IamJsEventType.WIDGET_INIT_SUCCESS -> onWidgetDisplayed(inApp, event.payload)
             IamJsEventType.WIDGET_INIT_FAILED,
             IamJsEventType.WIDGET_RUNTIME_ERROR -> onWidgetFailed(inApp, event)
-            IamJsEventType.CLICK,
-            IamJsEventType.OPEN_URL -> onLinkClicked(inApp, event)
+            IamJsEventType.CLICK -> recordClick(inApp, event)
+            IamJsEventType.OPEN_URL -> followLink(inApp, event)
             IamJsEventType.CLOSE_WIDGET -> close(inApp, InAppCloseAction.CLOSE_BUTTON)
         }
     }
@@ -141,12 +141,10 @@ internal class InAppPresenter(
         val inApp = closed ?: return
         if (inApp.htmlId != htmlId) return
         val event = readWidgetEvent(message) ?: return
-        if (event.type != IamJsEventType.CLICK && event.type != IamJsEventType.OPEN_URL) return
-        closed = null
-        if (current == null) {
-            followLink(inApp, event)
-        } else {
+        if (event.type == IamJsEventType.CLICK) {
             recordClick(inApp, event)
+        } else if (event.type == IamJsEventType.OPEN_URL) {
+            followLink(inApp, event)
         }
     }
 
@@ -270,11 +268,6 @@ internal class InAppPresenter(
             reportFailure(tenantId, event)
         }
         inApp.onFailed(event.payload?.reason)
-        teardown(inApp)
-    }
-
-    private fun onLinkClicked(inApp: InApp, event: IamJsEvent) {
-        followLink(inApp, event)
         teardown(inApp)
     }
 

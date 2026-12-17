@@ -634,32 +634,31 @@ internal class InAppPresenterTest {
     }
 
     @Test
-    fun `should open in-app link and free the screen`() = runUnitTest {
+    fun `should open in-app link and keep the in-app shown`() = runUnitTest {
         given()
         val fixture = SutFixture(this).displayed()
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"url":"https://example.com"}}""")
+        fixture.widget(LINK_CLICK)
 
         then()
-        assertEquals(listOf("open https://example.com", "destroy"), fixture.screen.calls.takeLast(2))
-        assertFalse(fixture.sut.isViewShown())
+        assertEquals("open https://example.com", fixture.screen.calls.last())
+        assertTrue(fixture.sut.isViewShown())
     }
-
     @Test
     fun `should not open blank in-app link`() = runUnitTest {
         given()
         val fixture = SutFixture(this).displayed()
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"url":" "}}""")
+        fixture.widget("""{"type":"OPEN_URL","payload":{"url":" "}}""")
 
         then()
         assertTrue(fixture.screen.calls.none { it.startsWith("open") })
     }
 
     @Test
-    fun `should only free the screen for a click without payload`() = runUnitTest {
+    fun `should keep the in-app shown after a click`() = runUnitTest {
         given()
         val fixture = SutFixture(this).displayed()
 
@@ -667,10 +666,35 @@ internal class InAppPresenterTest {
         fixture.widget("""{"type":"CLICK"}""")
 
         then()
-        assertEquals("destroy", fixture.screen.calls.last())
+        assertEquals(listOf(InteractionAction("CLICK", null, null)), fixture.clicks.map { it.second })
+        assertTrue("destroy" !in fixture.screen.calls)
+        assertTrue(fixture.sut.isViewShown())
+    }
+
+    @Test
+    fun `should not open link of a click`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed()
+
+        whenn()
+        fixture.widget("""{"type":"CLICK","payload":{"url":"https://example.com"}}""")
+
+        then()
         assertTrue(fixture.screen.calls.none { it.startsWith("open") })
     }
 
+    @Test
+    fun `should record link without payload and open nothing`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed()
+
+        whenn()
+        fixture.widget("""{"type":"OPEN_URL"}""")
+
+        then()
+        assertEquals(listOf(InteractionAction("OPEN_URL", null, null)), fixture.clicks.map { it.second })
+        assertTrue(fixture.screen.calls.none { it.startsWith("open") })
+    }
     @Test
     fun `should send custom data to host instead of opening link`() = runUnitTest {
         given()
@@ -678,7 +702,7 @@ internal class InAppPresenterTest {
 
         whenn()
         fixture.widget(
-            """{"type":"CLICK","payload":{"url":"https://example.com","customData":{"coupon":"SALE"}}}"""
+            """{"type":"OPEN_URL","payload":{"url":"https://example.com","customData":{"coupon":"SALE"}}}"""
         )
 
         then()
@@ -699,7 +723,9 @@ internal class InAppPresenterTest {
         fixture.screen.deliversCustomData = false
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"url":"https://example.com","customData":{"coupon":"SALE"}}}""")
+        fixture.widget(
+            """{"type":"OPEN_URL","payload":{"url":"https://example.com","customData":{"coupon":"SALE"}}}"""
+        )
 
         then()
         assertTrue("open https://example.com" in fixture.screen.calls)
@@ -711,7 +737,7 @@ internal class InAppPresenterTest {
         val fixture = SutFixture(this).displayed()
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"customData":{"coupon":"SALE"}}}""")
+        fixture.widget("""{"type":"OPEN_URL","payload":{"customData":{"coupon":"SALE"}}}""")
 
         then()
         assertEquals(
@@ -832,7 +858,7 @@ internal class InAppPresenterTest {
         val fixture = SutFixture(this).showing()
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"url":"https://example.com"}}""")
+        fixture.widget(LINK_CLICK)
 
         then()
         assertTrue(fixture.clicks.isEmpty())
@@ -845,7 +871,7 @@ internal class InAppPresenterTest {
         val fixture = SutFixture(this).displayed()
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"url":"https://example.com","customData":{}}}""")
+        fixture.widget("""{"type":"OPEN_URL","payload":{"url":"https://example.com","customData":{}}}""")
 
         then()
         assertTrue(fixture.screen.customData.isEmpty())
@@ -853,18 +879,16 @@ internal class InAppPresenterTest {
     }
 
     @Test
-    fun `should not open link for a click without url`() = runUnitTest {
+    fun `should not open link without url`() = runUnitTest {
         given()
         val fixture = SutFixture(this).displayed()
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"targetComponentId":"btn"}}""")
+        fixture.widget("""{"type":"OPEN_URL","payload":{"targetComponentId":"btn"}}""")
 
         then()
         assertTrue(fixture.screen.calls.none { it.startsWith("open") })
-        assertEquals("destroy", fixture.screen.calls.last())
     }
-
     @Test
     fun `should not present in-app when an activity starts before its widget is displayed`() = runUnitTest {
         given()
@@ -1363,7 +1387,7 @@ internal class InAppPresenterTest {
     }
 
     @Test
-    fun `should record only one click after the in-app was closed`() = runUnitTest {
+    fun `should record every click that follows the close`() = runUnitTest {
         given()
         val fixture = SutFixture(this).displayed()
 
@@ -1373,21 +1397,96 @@ internal class InAppPresenterTest {
         fixture.widget(BUTTON_CLICK)
 
         then()
-        assertEquals(1, fixture.clicks.size)
+        assertEquals(2, fixture.clicks.size)
     }
-
     @Test
-    fun `should not record a second click after the in-app was closed by its link`() = runUnitTest {
+    fun `should record click that follows the link of the same tap`() = runUnitTest {
         given()
         val fixture = SutFixture(this).displayed()
 
         whenn()
-        fixture.widget("""{"type":"OPEN_URL","payload":{"targetComponentId":"btn","url":"https://example.com"}}""")
+        fixture.widget(LINK_CLICK)
         fixture.widget(BUTTON_CLICK)
 
         then()
-        assertEquals(1, fixture.clicks.size)
+        val expected = listOf(
+            InteractionAction("OPEN_URL", "btn", "https://example.com"),
+            InteractionAction("CLICK", "btn", null)
+        )
+        assertEquals(expected, fixture.clicks.map { it.second })
         assertEquals(1, fixture.screen.calls.count { it == "open https://example.com" })
+    }
+
+    @Test
+    fun `should record link that follows the click of the same tap`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed()
+
+        whenn()
+        fixture.widget(BUTTON_CLICK)
+        fixture.widget(LINK_CLICK)
+
+        then()
+        val expected = listOf(
+            Triple("generated-1", InteractionAction("CLICK", "btn", null), true),
+            Triple("generated-1", InteractionAction("OPEN_URL", "btn", "https://example.com"), true)
+        )
+        assertEquals(expected, fixture.clicks)
+    }
+
+    @Test
+    fun `should open link that follows the click of the same tap`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed()
+
+        whenn()
+        fixture.widget(BUTTON_CLICK)
+        fixture.widget(LINK_CLICK)
+
+        then()
+        assertEquals("open https://example.com", fixture.screen.calls.last())
+    }
+
+    @Test
+    fun `should keep the in-app shown after click and link of the same tap`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed()
+
+        whenn()
+        fixture.widget(BUTTON_CLICK)
+        fixture.widget(LINK_CLICK)
+
+        then()
+        assertTrue("destroy" !in fixture.screen.calls)
+        assertTrue(fixture.callback.calls.none { it.contains("Close") })
+        assertTrue(fixture.sut.isViewShown())
+    }
+    @Test
+    fun `should record and open link on every tap`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed()
+
+        whenn()
+        fixture.widget(LINK_CLICK)
+        fixture.widget(LINK_CLICK)
+
+        then()
+        assertEquals(2, fixture.clicks.size)
+        assertEquals(2, fixture.screen.calls.count { it == "open https://example.com" })
+    }
+    @Test
+    fun `should record click and link of a button that also closes the in-app`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this).displayed()
+
+        whenn()
+        fixture.widget(BUTTON_CLICK)
+        fixture.widget(CLOSE_BUTTON)
+        fixture.widget(LINK_CLICK)
+
+        then()
+        assertEquals(listOf("CLICK", "OPEN_URL"), fixture.clicks.map { it.second.type })
+        assertEquals("open https://example.com", fixture.screen.calls.last())
     }
 
     @Test
@@ -1419,7 +1518,7 @@ internal class InAppPresenterTest {
     }
 
     @Test
-    fun `should only record click of a closed in-app while the next one is loading`() = runUnitTest {
+    fun `should follow link of a closed in-app while the next one is loading`() = runUnitTest {
         given()
         val fixture = SutFixture(this).displayed()
         fixture.widget(CLOSE_BUTTON)
@@ -1434,7 +1533,7 @@ internal class InAppPresenterTest {
 
         then()
         assertEquals(listOf("generated-1"), fixture.clicks.map { it.first })
-        assertTrue("open https://example.com" !in fixture.screen.calls)
+        assertTrue("open https://example.com" in fixture.screen.calls)
     }
 
     @Test
@@ -1490,7 +1589,7 @@ internal class InAppPresenterTest {
         fixture.widget(INIT_SUCCESS)
 
         whenn()
-        fixture.widget("""{"type":"CLICK","payload":{"customData":{"coupon":"SALE"}}}""")
+        fixture.widget("""{"type":"OPEN_URL","payload":{"customData":{"coupon":"SALE"}}}""")
 
         then()
         assertEquals(PUSH_ID, fixture.clicks.single().first)
@@ -1546,6 +1645,8 @@ internal class InAppPresenterTest {
         const val INIT_SUCCESS = """{"type":"WIDGET_INIT_SUCCESS"}"""
         const val CLOSE_BUTTON = """{"type":"CLOSE_WIDGET","payload":{"targetComponentId":"btn"}}"""
         const val BUTTON_CLICK = """{"type":"CLICK","payload":{"targetComponentId":"btn"}}"""
+        const val LINK_CLICK =
+            """{"type":"OPEN_URL","payload":{"targetComponentId":"btn","url":"https://example.com"}}"""
         val MESSAGE = stubInAppMessage(messageId = 1).copy(messageInstanceId = 11)
         const val DELIVERY_IID = "11111111-1111-4111-8111-111111111111"
         val DELIVERY_MESSAGE = stubInAppMessage(messageId = 5, delivery = stubDelivery(DELIVERY_IID))

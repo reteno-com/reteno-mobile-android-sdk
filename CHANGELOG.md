@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.13.0
+
+### Changed
+
+- An in-app message closes only on its close action (a button's close action, the close icon or a swipe). A button
+  that only tracks a click, or hands a link's custom data to the app, keeps the in-app on screen. Before, any click or
+  link closed the in-app.
+
+### Fixed
+
+- An in-app button that tracks a click and opens a link opens the link again (since 2.11.0). The in-app sends one
+  message per action of the tapped button (the click, then the close, then the link); the SDK closed the in-app on
+  the click and dropped what followed. Every click and link the in-app sends is now handled, also after its close
+  action: each is sent as a clicked interaction and every link is opened or handed to the custom data receiver.
+
 ## 2.12.1
 
 ### Fixed
