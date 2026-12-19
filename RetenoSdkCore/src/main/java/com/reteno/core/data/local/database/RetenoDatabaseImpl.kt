@@ -86,6 +86,13 @@ internal class RetenoDatabaseImpl(
                 UserSchema.UserAttributesSchema.COLUMN_MARKET_ID,
                 UserSchema.UserAttributesSchema.SQL_UPGRADE_TABLE_VERSION_10
             )
+        ),
+        12 to listOf(
+            ColumnMigration(
+                InAppInteractionSchema.TABLE_NAME_IN_APP_INTERACTION,
+                InAppInteractionSchema.COLUMN_IN_APP_SERVER_ASSIGNED_IID,
+                InAppInteractionSchema.SQL_UPGRADE_TABLE_VERSION_12
+            )
         )
     )
 
@@ -179,6 +186,11 @@ internal class RetenoDatabaseImpl(
     override fun delete(table: String, whereClause: String?, whereArgs: Array<String?>?): Int =
         write("delete", table, failed = 0) {
             it.delete(table, whereClause, whereArgs)
+        }
+
+    override fun transaction(table: String, change: () -> Unit) =
+        write("transaction", table, failed = Unit) {
+            change()
         }
 
     override fun getRowCount(tableName: String, whereClause: String?, whereArgs: Array<String?>?): Long =

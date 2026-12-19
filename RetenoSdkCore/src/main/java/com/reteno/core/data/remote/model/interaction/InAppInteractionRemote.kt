@@ -12,5 +12,7 @@ internal data class InAppInteractionRemote(
     @SerializedName("status")
     val status: String,
     @SerializedName("statusDescription")
-    val statusDescription: String? = null
+    val statusDescription: String? = null,
+    @SerializedName("serverAssignedIid")
+    val serverAssignedIid: Boolean? = null
 )

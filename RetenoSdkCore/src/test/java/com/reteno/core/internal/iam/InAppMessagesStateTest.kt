@@ -1,6 +1,7 @@
 package com.reteno.core.internal.iam
 
 import com.reteno.core.features.iam.InAppPauseBehaviour
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.fixtures.stubInAppWithEvent
 import com.reteno.test.given
@@ -237,5 +238,50 @@ internal class InAppMessagesStateTest {
 
         then()
         assertTrue(fixture.sut.waitingForEvent().isEmpty())
+    }
+
+    @Test
+    fun `should not count a delivery as used before it is retired`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val retired = fixture.sut.isDeliveryRetired("delivery-1")
+
+        then()
+        assertFalse(retired)
+    }
+
+    @Test
+    fun `should count only the retired delivery as used`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.sut.retireDelivery("delivery-1")
+
+        then()
+        val retired = listOf("delivery-1", "delivery-2").map { fixture.sut.isDeliveryRetired(it) }
+        assertEquals(listOf(true, false), retired)
+    }
+
+    @Test
+    fun `should retire every delivery among current messages`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.sut.replaceMessages(
+            listOf(
+                fixture.first,
+                stubInAppMessage(messageId = 3, delivery = stubDelivery("delivery-1")),
+                stubInAppMessage(messageId = 3, delivery = stubDelivery("delivery-2"))
+            )
+        )
+
+        whenn()
+        fixture.sut.retireDeliveries()
+
+        then()
+        val retired = listOf("delivery-1", "delivery-2").map { fixture.sut.isDeliveryRetired(it) }
+        assertEquals(listOf(true, true), retired)
     }
 }

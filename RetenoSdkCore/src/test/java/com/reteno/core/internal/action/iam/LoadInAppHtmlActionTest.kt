@@ -14,6 +14,7 @@ import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLa
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutParams.Position
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutType
 import com.reteno.core.fixtures.TestActionRunner
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubInAppContent
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.fixtures.stubUserDb
@@ -78,6 +79,50 @@ internal class LoadInAppHtmlActionTest {
 
         then()
         assertEquals("""<html>{"text":"hi"}|{}</html>""", result.fullHtml)
+    }
+
+    @Test
+    fun `should put server personalisation of a delivery into base html`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        val content = stubInAppContent(model = JsonObject().apply { addProperty("text", "hi") })
+            .copy(personalisation = JsonParser.parseString("""{"order":"order-1"}"""))
+
+        whenn()
+        val result = fixture.sut(stubInAppMessage(content = content, delivery = stubDelivery())).getOrThrow()
+
+        then()
+        assertEquals("""<html>{"text":"hi"}|{"order":"order-1"}</html>""", result.fullHtml)
+    }
+
+    @Test
+    fun `should keep script tags in server personalisation as literal text`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        val content = stubInAppContent().copy(
+            personalisation = JsonObject().apply { addProperty("name", "</script><script>alert(1)</script>") }
+        )
+
+        whenn()
+        val html = fixture.sut(stubInAppMessage(content = content, delivery = stubDelivery())).getOrThrow().fullHtml
+
+        then()
+        assertTrue("</script>" !in html)
+        assertTrue("\\u003c/script\\u003e" in html)
+    }
+
+    @Test
+    fun `should not fill placeholders of a delivery from local user attributes`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this, users = listOf(pendingUser(firstName = "Ann")))
+        val content = stubInAppContent(model = JsonObject().apply { addProperty("text", "\${firstName}") })
+
+        whenn()
+        val html = fixture.sut(stubInAppMessage(content = content, delivery = stubDelivery())).getOrThrow().fullHtml
+
+        then()
+        assertEquals("""<html>{"text":"${'$'}{firstName}"}|{}</html>""", html)
+        verify(exactly = 0) { fixture.usersDb.getUsers(any()) }
     }
 
     @Test

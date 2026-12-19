@@ -3,6 +3,7 @@ package com.reteno.core.internal.action.iam
 import com.reteno.core.data.remote.model.iam.message.InAppMessage
 import com.reteno.core.fixtures.RecordingInAppDisplay
 import com.reteno.core.fixtures.TestActionRunner
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.internal.iam.DisplayDecision
 import com.reteno.core.internal.iam.InAppDisplayRules
@@ -33,6 +34,7 @@ internal class ShowInAppActionTest {
         val checkSegments = mockk<CheckInAppSegments>()
         val sessionHandler = mockk<RetenoSessionHandler>()
         val display = RecordingInAppDisplay()
+        val authorizeDelivery = mockk<AuthorizeInAppDelivery>()
         val shown = display.shown
         val decided = mutableListOf<Triple<Long, Long, Boolean>>()
         val lock = Mutex()
@@ -44,6 +46,7 @@ internal class ShowInAppActionTest {
             sessionHandler = sessionHandler,
             display = display,
             lock = lock,
+            authorizeDelivery = authorizeDelivery,
             runner = traced.runner
         )
 
@@ -54,6 +57,7 @@ internal class ShowInAppActionTest {
                 DisplayDecision.SHOW
             }
             coEvery { checkSegments(any(), any()) } returns Result.success(Unit)
+            coEvery { authorizeDelivery(any(), any()) } returns Result.success(true)
         }
 
         fun allowOnly(messageId: Long) {
@@ -119,6 +123,69 @@ internal class ShowInAppActionTest {
         then()
         assertTrue(shown)
         assertEquals(listOf(3L), fixture.shown)
+    }
+
+    @Test
+    fun `should show candidate with highest priority before newer ones`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+
+        whenn()
+        fixture.sut(CANDIDATES + DELIVERY_CANDIDATE, showingOnAppStart = true)
+
+        then()
+        assertEquals(listOf(DELIVERY_CANDIDATE.messageId), fixture.shown)
+    }
+
+    @Test
+    fun `should load content of a chosen delivery from server before showing it`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+
+        whenn()
+        fixture.sut(listOf(DELIVERY_CANDIDATE), showingOnAppStart = true)
+
+        then()
+        coVerify(exactly = 1) { fixture.authorizeDelivery(DELIVERY_CANDIDATE, DELIVERY) }
+    }
+
+    @Test
+    fun `should show next candidate when server refuses the delivery`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        coEvery { fixture.authorizeDelivery(any(), any()) } returns Result.success(false)
+
+        whenn()
+        fixture.sut(CANDIDATES + DELIVERY_CANDIDATE, showingOnAppStart = true)
+
+        then()
+        assertEquals(listOf(3L), fixture.shown)
+    }
+
+    @Test
+    fun `should show next candidate when delivery content cannot be read`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        coEvery { fixture.authorizeDelivery(any(), any()) } returns Result.failure(IllegalStateException("broken"))
+
+        whenn()
+        fixture.sut(CANDIDATES + DELIVERY_CANDIDATE, showingOnAppStart = true)
+
+        then()
+        assertEquals(listOf(3L), fixture.shown)
+    }
+
+    @Test
+    fun `should not load content of a delivery rejected by display rules`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.allowOnly(messageId = 3)
+
+        whenn()
+        fixture.sut(CANDIDATES + DELIVERY_CANDIDATE, showingOnAppStart = true)
+
+        then()
+        coVerify(exactly = 0) { fixture.authorizeDelivery(any(), any()) }
     }
 
     @Test
@@ -264,6 +331,8 @@ internal class ShowInAppActionTest {
 
     private companion object {
         const val SESSION_START = 42L
+        val DELIVERY = stubDelivery()
+        val DELIVERY_CANDIDATE = stubInAppMessage(messageId = 2, content = null, delivery = DELIVERY, priority = 20)
         val CANDIDATES = listOf(
             stubInAppMessage(messageId = 1),
             stubInAppMessage(messageId = 3),

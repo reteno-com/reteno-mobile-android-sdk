@@ -10,4 +10,10 @@ data class InAppMessageResponse(
     val messageInstanceId: Long,
     @SerializedName("displayRules")
     val displayRules: JsonObject,
+    @SerializedName("iid")
+    val iid: String? = null,
+    @SerializedName("expiresAt")
+    val expiresAt: String? = null,
+    @SerializedName("priority")
+    val priority: Int? = null
 )

@@ -7,6 +7,7 @@ import com.reteno.core.data.remote.api.HttpMethod
 import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncDisplayRules
 import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncRuleRetryParams
 import com.reteno.core.data.remote.model.iam.message.InAppMessage
+import com.reteno.core.fixtures.FakeDatabaseTransactions
 import com.reteno.core.fixtures.FakeRestClient
 import com.reteno.core.fixtures.SentRequest
 import com.reteno.core.fixtures.TestActionRunner
@@ -38,7 +39,7 @@ internal class CheckInAppSegmentsActionTest {
         var savedOnIo = false
         val sut = CheckInAppSegmentsAction(
             api = rest.api(dispatchers),
-            cache = InAppMessagesCache(inAppDb, dispatchers),
+            cache = InAppMessagesCache(inAppDb, FakeDatabaseTransactions(), dispatchers),
             clock = { NOW },
             lock = Mutex(),
             runner = traced.runner

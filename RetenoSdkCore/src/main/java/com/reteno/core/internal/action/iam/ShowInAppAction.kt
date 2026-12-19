@@ -35,6 +35,7 @@ internal class ShowInAppAction(
     private val sessionHandler: RetenoSessionHandler,
     private val display: InAppDisplay,
     private val lock: Mutex,
+    private val authorizeDelivery: AuthorizeInAppDelivery,
     private val runner: ActionRunner
 ) : ShowInApp {
 
@@ -76,12 +77,20 @@ internal class ShowInAppAction(
         return true
     }
 
-    private fun ActionTrace.choose(candidates: List<InAppMessage>, showingOnAppStart: Boolean): InAppMessage? {
+    private suspend fun ActionTrace.choose(candidates: List<InAppMessage>, showingOnAppStart: Boolean): InAppMessage? {
         val sessionStart = sessionHandler.getSessionStartTimestamp()
-        return candidates.sortedByDescending { it.messageId }.firstOrNull { message ->
+        val byPriority = candidates.sortedWith(
+            compareByDescending<InAppMessage> { it.priority }.thenByDescending { it.messageId }
+        )
+        return byPriority.firstOrNull { message ->
             val decision = rules.decide(message, sessionStart, showingOnAppStart)
             note { "message ${message.messageId}: $decision" }
-            decision == DisplayDecision.SHOW
+            decision == DisplayDecision.SHOW && isAllowedByServer(message)
         }
+    }
+
+    private suspend fun isAllowedByServer(message: InAppMessage): Boolean {
+        val delivery = message.delivery ?: return true
+        return authorizeDelivery(message, delivery).getOrDefault(false)
     }
 }

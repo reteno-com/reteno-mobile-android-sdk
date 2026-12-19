@@ -7,5 +7,6 @@ data class InAppInteractionDb(
     val time: String,
     val messageInstanceId: Long,
     val status: String,
-    val statusDescription: String? = null
+    val statusDescription: String? = null,
+    val serverAssignedIid: Boolean = false
 )

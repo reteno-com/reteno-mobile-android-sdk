@@ -72,7 +72,8 @@ internal class ActionGraphFixture(scope: TestScope, initialized: Boolean = true)
         recomEventsDb = recomEventsDb,
         wrappedLinksDb = wrappedLinksDb,
         logEventsDb = logEventsDb,
-        databaseManager = databaseManager
+        databaseManager = databaseManager,
+        transactions = FakeDatabaseTransactions()
     )
     val infrastructure = mockk<SdkInfrastructure>().also {
         every { it.db } returns db

@@ -12,6 +12,7 @@ import com.reteno.core.internal.action.sync.SyncScope
 import com.reteno.core.internal.action.sync.SyncTrigger
 import com.reteno.core.internal.action.trace.ActionTrace
 import com.reteno.core.internal.coroutine.RetenoDispatchers
+import com.reteno.core.internal.iam.InAppMessagesState
 import com.reteno.core.internal.lifecycle.SdkLifecycle
 import com.reteno.core.internal.log.Redact
 import com.reteno.core.internal.log.RemoteLog
@@ -28,6 +29,7 @@ internal class ContactWriter(
     private val sdk: SdkLifecycle,
     private val sessionHandler: RetenoSessionHandler,
     private val remoteLog: RemoteLog,
+    private val inAppState: InAppMessagesState,
     private val dispatchers: RetenoDispatchers
 ) {
 
@@ -57,13 +59,18 @@ internal class ContactWriter(
     }
 
     private suspend fun writeContact(trace: ActionTrace, externalUserId: String, user: User?) {
-        trace.step(
+        val externalIdChanged = trace.step(
             "save external user id to local settings",
             detail = { changed -> if (changed) "changed" else "unchanged" }
         ) {
             val changed = configRepository.getDeviceId().externalId != externalUserId
             if (changed) withContext(dispatchers.io) { configRepository.setExternalUserId(externalUserId) }
             changed
+        }
+        if (externalIdChanged) {
+            trace.step("retire deliveries of previous contact in in-app state") {
+                inAppState.retireDeliveries()
+            }
         }
         if (user != null) {
             saveUser(trace, user)

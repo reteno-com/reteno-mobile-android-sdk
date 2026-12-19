@@ -200,6 +200,29 @@ internal class RestClientImplTest {
     }
 
     @Test
+    fun `should ask for gzip only on requests that send a body`() = runUnitTest {
+        withSut {
+            given()
+            server.answer(
+                ScriptedResponse(200),
+                ScriptedResponse(200),
+                ScriptedResponse(200),
+                ScriptedResponse(200)
+            )
+
+            whenn()
+            request(method = HttpMethod.GET)
+            request(method = HttpMethod.HEAD)
+            request(method = HttpMethod.POST, body = "{}")
+            request(method = HttpMethod.PUT, body = "{}")
+
+            then()
+            val expected = listOf(null, null, "gzip", "gzip")
+            assertEquals(expected, server.requests.map { it.header("Accept-Encoding") })
+        }
+    }
+
+    @Test
     fun `should send caller headers`() = runUnitTest {
         withSut {
             given()
@@ -329,6 +352,36 @@ internal class RestClientImplTest {
 
             then()
             assertEquals(Triple(400, ERROR_BODY, null), callback.failures.single())
+        }
+    }
+
+    @Test
+    fun `should pass headers of a head request answered as gzip without reading a body`() = runUnitTest {
+        withSut {
+            given()
+            server.answer(ScriptedResponse(200, headers = GZIP_ENCODING + ("x-amz-meta-version" to "v7")))
+
+            whenn()
+            request(method = HttpMethod.HEAD)
+
+            then()
+            val (headers, body) = callback.successes.single()
+            assertEquals(listOf(listOf("v7"), ""), listOf(headers["x-amz-meta-version"], body))
+            assertTrue(callback.failures.isEmpty())
+        }
+    }
+
+    @Test
+    fun `should report failed head request without a body`() = runUnitTest {
+        withSut {
+            given()
+            server.answer(ScriptedResponse(404, headers = GZIP_ENCODING))
+
+            whenn()
+            request(method = HttpMethod.HEAD)
+
+            then()
+            assertEquals(Triple(404, null, null), callback.failures.single())
         }
     }
 

@@ -1,11 +1,13 @@
 package com.reteno.core.di
 
+import com.reteno.core.data.remote.api.ApiContract
 import com.reteno.core.data.remote.model.iam.displayrules.frequency.FrequencyRule
 import com.reteno.core.data.remote.model.iam.displayrules.targeting.InAppWithEvent
 import com.reteno.core.features.iam.InAppPauseBehaviour
 import com.reteno.core.fixtures.ActionGraphFixture
 import com.reteno.core.fixtures.RecordingInAppLifecycleCallback
 import com.reteno.core.fixtures.stubCustomEvent
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubEventRule
 import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.internal.iam.DisplayDecision
@@ -121,6 +123,48 @@ internal class ActionGraphIamWiringTest {
     }
 
     @Test
+    fun `should load delivery content from server and show it when the event it waits for is logged`() =
+        runUnitTest {
+            given()
+            val fixture = ActionGraphFixture(this)
+            val host = RecordingInAppLifecycleCallback(fixture.dispatchers.markedMain)
+            fixture.graph.inApp.iamView.setInAppLifecycleCallback(host)
+            fixture.graph.inApp.iamView.start()
+            fixture.rest.succeedWith(ApiContract.InAppMessages.GetInAppMessagesContent, DELIVERY_CONTENT_JSON)
+            fixture.graph.inApp.inAppMessagesState.replaceWaitingForEvent(
+                listOf(InAppWithEvent(WAITING_DELIVERY, stubEventRule(name = "purchase")))
+            )
+            fixture.graph.inApp.inAppTriggers.listen()
+            fixture.graph.inApp.inAppTriggers.openEventGate()
+
+            whenn()
+            fixture.graph.events.logEvent(stubCustomEvent(typeKey = "purchase"))
+            runCurrent()
+
+            then()
+            val expected = listOf(true, listOf("beforeDisplay DISPLAY_RULES 5"))
+            assertEquals(expected, listOf(fixture.askedForDeliveryContent(), host.calls))
+        }
+
+    @Test
+    fun `should load delivery content from server and show it when its time in session comes`() = runUnitTest {
+        given()
+        val fixture = ActionGraphFixture(this)
+        val host = RecordingInAppLifecycleCallback(fixture.dispatchers.markedMain)
+        fixture.graph.inApp.iamView.setInAppLifecycleCallback(host)
+        fixture.graph.inApp.iamView.start()
+        fixture.rest.succeedWith(ApiContract.InAppMessages.GetInAppMessagesContent, DELIVERY_CONTENT_JSON)
+
+        whenn()
+        fixture.graph.inApp.inAppTriggers.showDue(listOf(WAITING_DELIVERY))
+        runCurrent()
+
+        then()
+        val expected = listOf(true, listOf("beforeDisplay DISPLAY_RULES 5"))
+        assertEquals(expected, listOf(fixture.askedForDeliveryContent(), host.calls))
+    }
+
+    @Test
     fun `should record show and opened interaction once in-app widget is displayed`() = runUnitTest {
         given()
         val fixture = ActionGraphFixture(this)
@@ -165,5 +209,21 @@ internal class ActionGraphIamWiringTest {
 
         then()
         assertEquals(listOf("beforeDisplay PUSH_NOTIFICATION interaction-1"), host.calls)
+    }
+
+    private fun ActionGraphFixture.askedForDeliveryContent(): Boolean = rest.requests.any {
+        it.contract == ApiContract.InAppMessages.GetInAppMessagesContent && it.body.orEmpty().contains(DELIVERY_IID)
+    }
+
+    companion object {
+        private const val DELIVERY_IID = "11111111-1111-4111-8111-111111111111"
+        private const val DELIVERY_CONTENT_JSON = """{"contents":[{"iid":"$DELIVERY_IID","messageInstanceId":5,""" +
+            """"layoutType":"FULL","model":{"text":"hi"}}]}"""
+        private val WAITING_DELIVERY = stubInAppMessage(
+            messageId = 5,
+            content = null,
+            delivery = stubDelivery(iid = DELIVERY_IID),
+            priority = 20
+        )
     }
 }

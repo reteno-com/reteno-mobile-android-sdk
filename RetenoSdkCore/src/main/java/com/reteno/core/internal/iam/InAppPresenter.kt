@@ -41,7 +41,8 @@ internal class InAppPresenter(
     private val remoteLog: RemoteLog,
     private val scope: CoroutineScope,
     private val dispatchers: RetenoDispatchers,
-    private val newId: () -> String
+    private val newId: () -> String,
+    private val state: InAppMessagesState
 ) : IamView, InAppDisplay, InAppScreenEvents {
 
     @Volatile
@@ -130,8 +131,8 @@ internal class InAppPresenter(
             IamJsEventType.WIDGET_INIT_SUCCESS -> onWidgetDisplayed(inApp, event.payload)
             IamJsEventType.WIDGET_INIT_FAILED,
             IamJsEventType.WIDGET_RUNTIME_ERROR -> onWidgetFailed(inApp, event)
-            IamJsEventType.CLICK,
-            IamJsEventType.OPEN_URL -> onLinkClicked(inApp, event)
+            IamJsEventType.CLICK -> recordClick(inApp, event)
+            IamJsEventType.OPEN_URL -> followLink(inApp, event)
             IamJsEventType.CLOSE_WIDGET -> close(inApp, InAppCloseAction.CLOSE_BUTTON)
         }
     }
@@ -140,12 +141,10 @@ internal class InAppPresenter(
         val inApp = closed ?: return
         if (inApp.htmlId != htmlId) return
         val event = readWidgetEvent(message) ?: return
-        if (event.type != IamJsEventType.CLICK && event.type != IamJsEventType.OPEN_URL) return
-        closed = null
-        if (current == null) {
-            followLink(inApp, event)
-        } else {
+        if (event.type == IamJsEventType.CLICK) {
             recordClick(inApp, event)
+        } else if (event.type == IamJsEventType.OPEN_URL) {
+            followLink(inApp, event)
         }
     }
 
@@ -255,8 +254,9 @@ internal class InAppPresenter(
     private fun present(inApp: InApp): Boolean {
         val presented = screen.present()
         shown = presented
-        if (presented) {
+        if (presented && !inApp.presented) {
             inApp.presented = true
+            inApp.onPresented()
         }
         return presented
     }
@@ -268,11 +268,6 @@ internal class InAppPresenter(
             reportFailure(tenantId, event)
         }
         inApp.onFailed(event.payload?.reason)
-        teardown(inApp)
-    }
-
-    private fun onLinkClicked(inApp: InApp, event: IamJsEvent) {
-        followLink(inApp, event)
         teardown(inApp)
     }
 
@@ -384,6 +379,8 @@ internal class InAppPresenter(
 
         abstract fun onRevealed()
 
+        abstract fun onPresented()
+
         abstract fun onFailed(reason: String?)
 
         fun tenantId(): String = interactionId ?: hostId
@@ -397,19 +394,32 @@ internal class InAppPresenter(
         override val customDataId = message.messageId.toString()
         override val isPush = false
 
+        private val delivery = message.delivery
+        private val openedId = if (delivery == null) newId() else delivery.iid
+
         override suspend fun fetchHtml() = loadHtml(message)
 
         override fun onRevealed() {
+            interactionId = openedId
+        }
+
+        override fun onPresented() {
             interactions.submitInAppShown(message)
-            val opened = newId()
-            interactionId = opened
-            interactions.submitInAppInteraction(InAppInteraction.createOpened(opened, message.messageInstanceId))
+            observe(InAppInteraction.createOpened(openedId, message.messageInstanceId))
         }
 
         override fun onFailed(reason: String?) {
-            interactions.submitInAppInteraction(
-                InAppInteraction.createFailed(newId(), message.messageInstanceId, reason)
-            )
+            val failedId = if (delivery == null) newId() else delivery.iid
+            observe(InAppInteraction.createFailed(failedId, message.messageInstanceId, reason))
+        }
+
+        private fun observe(interaction: InAppInteraction) {
+            if (delivery == null) {
+                interactions.submitInAppInteraction(interaction)
+                return
+            }
+            state.retireDelivery(delivery.iid)
+            interactions.submitInAppInteraction(interaction.copy(serverAssignedIid = true))
         }
     }
 
@@ -426,6 +436,8 @@ internal class InAppPresenter(
         override suspend fun fetchHtml() = loadPushHtml(hostId)
 
         override fun onRevealed() = Unit
+
+        override fun onPresented() = Unit
 
         override fun onFailed(reason: String?) = Unit
     }

@@ -76,6 +76,33 @@ internal class InteractionMapperTest {
     }
 
     @Test
+    fun `should mark in-app interaction whose iid the server assigned`() = runUnitTest {
+        given()
+        val interaction = stubInAppInteractionDb().copy(serverAssignedIid = true)
+
+        whenn()
+        val remote = interaction.toRemote()
+
+        then()
+        assertEquals(true, remote.serverAssignedIid)
+    }
+
+    @Test
+    fun `should leave out server-assigned flag of in-app interaction with sdk generated iid`() = runUnitTest {
+        given()
+        val interaction = stubInAppInteractionDb()
+
+        whenn()
+        val body = interaction.toRemote().toJson()
+
+        then()
+        assertEquals(
+            """{"iid":"in-app-1","time":"2026-01-02T03:04:05Z","messageInstanceId":7,"status":"OPEN"}""",
+            body
+        )
+    }
+
+    @Test
     fun `should keep stored action of interaction readable as domain action`() = runUnitTest {
         given()
         val action = InteractionAction("CLICK", null, null)

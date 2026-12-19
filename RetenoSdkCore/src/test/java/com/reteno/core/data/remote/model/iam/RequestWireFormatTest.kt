@@ -6,6 +6,7 @@ import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncRulesCheckR
 import com.reteno.core.data.remote.model.iam.initfailed.Data
 import com.reteno.core.data.remote.model.iam.initfailed.IamJsWidgetInitiFailed
 import com.reteno.core.data.remote.model.iam.initfailed.Payload
+import com.reteno.core.data.remote.model.iam.message.InAppDeliveryContentRequest
 import com.reteno.core.data.remote.model.iam.message.InAppMessagesContentRequest
 import com.reteno.test.given
 import com.reteno.test.runUnitTest
@@ -27,6 +28,23 @@ internal class RequestWireFormatTest {
         then()
         assertEquals(listOf(11L, 12L), request.messageInstanceIds)
         assertEquals(JsonParser.parseString("""{"messageInstanceIds":[11,12]}"""), json)
+    }
+
+    @Test
+    fun `should ask for contents of deliveries by iid and message instance`() = runUnitTest {
+        given()
+        val request = InAppMessagesContentRequest(messages = listOf(InAppDeliveryContentRequest("delivery-1", 15L)))
+
+        whenn()
+        val json = JsonParser.parseString(request.toJson())
+
+        then()
+        val delivery = request.messages.orEmpty().single()
+        assertEquals(
+            listOf<Any?>(null, "delivery-1", 15L),
+            listOf(request.messageInstanceIds, delivery.iid, delivery.messageInstanceId)
+        )
+        assertEquals(JsonParser.parseString("""{"messages":[{"iid":"delivery-1","messageInstanceId":15}]}"""), json)
     }
 
     @Test

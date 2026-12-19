@@ -20,6 +20,12 @@ internal interface InAppMessagesState {
     fun replaceWaitingForEvent(inApps: List<InAppWithEvent>)
 
     fun waitingForEvent(): List<InAppWithEvent>
+
+    fun retireDelivery(iid: String)
+
+    fun retireDeliveries()
+
+    fun isDeliveryRetired(iid: String): Boolean
 }
 
 internal class InAppMessagesStateImpl : InAppMessagesState {
@@ -30,6 +36,7 @@ internal class InAppMessagesStateImpl : InAppMessagesState {
     private val postponed = mutableListOf<InAppMessage>()
     private var messages: List<InAppMessage> = emptyList()
     private var waitingForEvent: List<InAppWithEvent> = emptyList()
+    private val retiredDeliveries = mutableSetOf<String>()
 
     override val isPaused: Boolean
         get() = synchronized(lock) { paused }
@@ -63,4 +70,14 @@ internal class InAppMessagesStateImpl : InAppMessagesState {
     }
 
     override fun waitingForEvent(): List<InAppWithEvent> = synchronized(lock) { waitingForEvent }
+
+    override fun retireDelivery(iid: String) {
+        synchronized(lock) { retiredDeliveries += iid }
+    }
+
+    override fun retireDeliveries() {
+        synchronized(lock) { retiredDeliveries += messages.mapNotNull { it.delivery?.iid } }
+    }
+
+    override fun isDeliveryRetired(iid: String): Boolean = synchronized(lock) { iid in retiredDeliveries }
 }

@@ -14,7 +14,13 @@ data class InAppMessageContent(
     val layoutParams: InAppLayoutParams?,
 
     @SerializedName("model")
-    val model: JsonElement
+    val model: JsonElement,
+
+    @SerializedName("iid")
+    val iid: String? = null,
+
+    @SerializedName("personalisation")
+    val personalisation: JsonElement? = null
 ) {
     enum class InAppLayoutType(val key: String) {
         @SerializedName("FULL")
