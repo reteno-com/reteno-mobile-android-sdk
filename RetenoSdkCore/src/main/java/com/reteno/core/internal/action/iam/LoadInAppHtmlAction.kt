@@ -40,10 +40,11 @@ internal class LoadInAppHtmlAction(
         val baseHtml = step("read base html from file") {
             files.getBaseHtmlContent()
         }
-        val model = personalise(modelOf(content))
+        val model = if (message.delivery == null) personalise(modelOf(content)) else modelOf(content)
+        val personalisation = personalisationOf(content)
         return IamFetchResult(
             id = newId(),
-            fullHtml = baseHtml.replace(KEY_DOCUMENT_MODEL, model).replace(KEY_PERSONALISATION, EMPTY_PERSONALISATION),
+            fullHtml = baseHtml.replace(KEY_DOCUMENT_MODEL, model).replace(KEY_PERSONALISATION, personalisation),
             layoutType = layoutTypeOf(content),
             layoutParams = content.layoutParams ?: InAppLayoutParams(Position.TOP)
         )
@@ -62,6 +63,11 @@ internal class LoadInAppHtmlAction(
     private fun modelOf(content: InAppMessageContent): String {
         val model: JsonElement = content.model ?: return EMPTY_MODEL
         return model.toString()
+    }
+
+    private fun personalisationOf(content: InAppMessageContent): String {
+        val personalisation: JsonElement = content.personalisation ?: return EMPTY_PERSONALISATION
+        return GSON.toJson(personalisation)
     }
 
     private fun layoutTypeOf(content: InAppMessageContent): InAppLayoutType {

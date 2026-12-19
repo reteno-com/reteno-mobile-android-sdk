@@ -3,7 +3,9 @@ package com.reteno.core.internal.action.user
 import com.reteno.core.data.local.mappers.toDb
 import com.reteno.core.domain.model.user.User
 import com.reteno.core.domain.model.user.UserAttributes
+import com.reteno.core.fixtures.stubDelivery
 import com.reteno.core.fixtures.stubDevice
+import com.reteno.core.fixtures.stubInAppMessage
 import com.reteno.core.fixtures.stubUser
 import com.reteno.core.internal.action.sync.SyncScope
 import com.reteno.core.internal.action.trace.TraceFormatter
@@ -16,6 +18,7 @@ import io.mockk.every
 import io.mockk.verify
 import kotlinx.coroutines.test.TestScope
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -79,6 +82,32 @@ internal class ContactWriterTest {
         verify(exactly = 0) { fixture.env.configRepository.setExternalUserId(any()) }
         val lines = fixture.env.traced.sink.lines
         assertTrue(lines.any { it.contains("save external user id to local settings") && it.contains("unchanged") })
+    }
+
+    @Test
+    fun `should retire deliveries of the previous contact when external id changes`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.env.inAppState.replaceMessages(listOf(stubInAppMessage(delivery = stubDelivery("delivery-1"))))
+
+        whenn()
+        fixture.write(suffix = null, externalUserId = "new-user", user = null)
+
+        then()
+        assertTrue(fixture.env.inAppState.isDeliveryRetired("delivery-1"))
+    }
+
+    @Test
+    fun `should keep deliveries when external id is unchanged`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.env.inAppState.replaceMessages(listOf(stubInAppMessage(delivery = stubDelivery("delivery-1"))))
+
+        whenn()
+        fixture.write(suffix = null, externalUserId = "old-user", user = null)
+
+        then()
+        assertFalse(fixture.env.inAppState.isDeliveryRetired("delivery-1"))
     }
 
     @Test

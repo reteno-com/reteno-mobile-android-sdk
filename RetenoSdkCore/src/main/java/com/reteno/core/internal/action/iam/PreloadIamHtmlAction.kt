@@ -41,7 +41,7 @@ internal class PreloadIamHtmlAction(
         }
         val localVersion = step("read base html version from local settings") {
             withContext(dispatchers.io) { prefs.getIamBaseHtmlVersion() }
-        } ?: DEFAULT_VERSION
+        } ?: BUNDLED_BASE_HTML_VERSION
         if (serverVersion == localVersion) {
             note { "base html is up to date" }
             return
@@ -81,10 +81,9 @@ internal class PreloadIamHtmlAction(
             api.request(HttpMethod.HEAD, contract)
         }
         if (response is ApiResult.Failure) return null
-        return (response as ApiResult.Success).headers[HEADER_X_AMZ_META_VERSION]?.firstOrNull() ?: DEFAULT_VERSION
-    }
-
-    private companion object {
-        const val DEFAULT_VERSION = "20250307-1527-f34d4c8"
+        val headers = (response as ApiResult.Success).headers
+        return headers[HEADER_X_AMZ_META_VERSION]?.firstOrNull() ?: BUNDLED_BASE_HTML_VERSION
     }
 }
+
+internal const val BUNDLED_BASE_HTML_VERSION = "20261202-0949-1136f35"

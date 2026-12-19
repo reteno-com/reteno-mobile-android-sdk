@@ -1,5 +1,6 @@
 package com.reteno.core.internal.action.iam
 
+import com.reteno.core.data.local.database.manager.RetenoDatabaseManagerInAppInteraction
 import com.reteno.core.data.local.mappers.mapDbToInAppMessages
 import com.reteno.core.data.local.mappers.mapResponseToInAppMessages
 import com.reteno.core.data.local.mappers.updateFromDb
@@ -32,6 +33,7 @@ internal class FetchInAppMessagesAction(
     private val api: SuspendApiClient,
     private val cache: InAppMessagesCache,
     private val prefs: SharedPrefsManager,
+    private val inAppInteractionsDb: RetenoDatabaseManagerInAppInteraction,
     private val checkSegments: CheckInAppSegments,
     private val state: InAppMessagesState,
     private val dispatchers: RetenoDispatchers,
@@ -92,10 +94,12 @@ internal class FetchInAppMessagesAction(
     }
 
     private suspend fun ActionTrace.useServerList(
-        messages: List<InAppMessage>,
+        fromServer: List<InAppMessage>,
         cached: List<InAppMessageDb>,
         headers: Map<String, List<String>>
     ): List<InAppMessage> {
+        val hasDeliveries = fromServer.any { it.delivery != null }
+        val messages = if (hasDeliveries) withoutObservedDeliveries(fromServer) else fromServer
         step("restore show history from cached in-app messages") {
             messages.forEach { message ->
                 cached.firstOrNull { it.messageId == message.messageId }?.let(message::updateFromDb)
@@ -105,10 +109,26 @@ internal class FetchInAppMessagesAction(
         step("save in-app messages to local database") {
             cache.replaceAll(messages)
         }
-        step("save in-app list version to local settings") {
-            withContext(dispatchers.io) { prefs.saveIamEtag(headers[HEADER_ETAG]?.firstOrNull()) }
+        if (hasDeliveries) {
+            step("forget in-app list version in local settings") {
+                withContext(dispatchers.io) { prefs.saveIamEtag(null) }
+            }
+        } else {
+            step("save in-app list version to local settings") {
+                withContext(dispatchers.io) { prefs.saveIamEtag(headers[HEADER_ETAG]?.firstOrNull()) }
+            }
         }
         return messages
+    }
+
+    private suspend fun ActionTrace.withoutObservedDeliveries(messages: List<InAppMessage>): List<InAppMessage> {
+        val observed = step<Set<String>>(
+            "load waiting in-app observations from local database",
+            detail = { "count=${it.size}" }
+        ) {
+            withContext(dispatchers.io) { inAppInteractionsDb.getInteractions().map { it.interactionId }.toSet() }
+        }
+        return messages.filterNot { it.delivery?.iid in observed }
     }
 
     private suspend fun ActionTrace.useCached(cached: List<InAppMessageDb>): List<InAppMessage> {
@@ -129,7 +149,7 @@ internal class FetchInAppMessagesAction(
     }
 
     private suspend fun ActionTrace.loadMissingContents(messages: List<InAppMessage>) {
-        val withoutContent = messages.filter { it.content == null }
+        val withoutContent = messages.filter { it.delivery == null && it.content == null }
         if (withoutContent.isEmpty()) return
         val request = InAppMessagesContentRequest(withoutContent.map { it.messageInstanceId })
         val response = step("load in-app contents from server") {

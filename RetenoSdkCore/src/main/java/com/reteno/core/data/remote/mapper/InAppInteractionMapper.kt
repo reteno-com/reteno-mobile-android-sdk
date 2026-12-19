@@ -8,5 +8,6 @@ internal fun InAppInteractionDb.toRemote(): InAppInteractionRemote = InAppIntera
     time = time,
     messageInstanceId = messageInstanceId,
     status = status,
-    statusDescription = statusDescription
+    statusDescription = statusDescription,
+    serverAssignedIid = if (serverAssignedIid) true else null
 )

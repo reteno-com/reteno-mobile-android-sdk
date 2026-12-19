@@ -10,10 +10,12 @@ import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncRuleRetryPa
 import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncRulesCheckError
 import com.reteno.core.data.remote.model.iam.displayrules.async.AsyncRulesCheckRetryModel
 import com.reteno.core.data.remote.model.iam.displayrules.async.SegmentRule
+import com.reteno.core.data.remote.model.iam.message.InAppDelivery
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutParams
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutParams.Position
 import com.reteno.core.data.remote.model.iam.message.InAppMessageContent.InAppLayoutType
+import com.reteno.core.data.remote.model.iam.message.InAppMessageListResponse
 import com.reteno.core.data.remote.model.iam.message.InAppMessageResponse
 import com.reteno.core.fixtures.stubInAppContent
 import com.reteno.core.fixtures.stubInAppMessage
@@ -50,6 +52,69 @@ internal class InAppMessageMapperTest {
         val responses = listOf(
             InAppMessageResponse(1, 11, SEGMENT_RULES),
             InAppMessageResponse(2, 12, json("""{"ASYNC":{"IS_IN_COUNTRY":{}}}"""))
+        )
+
+        whenn()
+        val messages = responses.mapResponseToInAppMessages()
+
+        then()
+        assertEquals(listOf(1L), messages.map { it.messageId })
+    }
+
+    @Test
+    fun `should read delivery from server with its iid expiry and priority`() = runUnitTest {
+        given()
+        val response = InAppMessageResponse(
+            messageId = 1,
+            messageInstanceId = 11,
+            displayRules = SEGMENT_RULES,
+            iid = DELIVERY_IID,
+            expiresAt = "2026-11-14T10:00:00Z",
+            priority = 20
+        )
+
+        whenn()
+        val message = response.toInAppMessage()
+
+        then()
+        assertEquals(
+            listOf(InAppDelivery(DELIVERY_IID, 1_794_650_400_000L), 20),
+            listOf(message.delivery, message.priority)
+        )
+    }
+
+    @Test
+    fun `should read message from server without iid as ordinary message with default priority`() = runUnitTest {
+        given()
+        val response = InAppMessageResponse(messageId = 1, messageInstanceId = 11, displayRules = SEGMENT_RULES)
+
+        whenn()
+        val message = response.toInAppMessage()
+
+        then()
+        assertEquals(listOf(null, 10), listOf(message.delivery, message.priority))
+    }
+
+    @Test
+    fun `should give server messages and deliveries sent without priority the default priority`() = runUnitTest {
+        given()
+        val response = WITHOUT_PRIORITY_JSON.fromJson<InAppMessageListResponse>()
+
+        whenn()
+        val messages = response.messages.mapResponseToInAppMessages()
+
+        then()
+        val expected = listOf(listOf(false, 10), listOf(true, 10))
+        assertEquals(expected, messages.map { listOf(it.delivery != null, it.priority) })
+    }
+
+    @Test
+    fun `should skip deliveries from server whose expiry is missing or cannot be read`() = runUnitTest {
+        given()
+        val responses = listOf(
+            InAppMessageResponse(1, 11, SEGMENT_RULES),
+            InAppMessageResponse(2, 12, SEGMENT_RULES, iid = DELIVERY_IID),
+            InAppMessageResponse(3, 13, SEGMENT_RULES, iid = DELIVERY_IID, expiresAt = "tomorrow")
         )
 
         whenn()
@@ -416,6 +481,11 @@ internal class InAppMessageMapperTest {
     private fun json(text: String): JsonObject = JsonParser.parseString(text).asJsonObject
 
     private companion object {
+        const val DELIVERY_IID = "11111111-1111-4111-8111-111111111111"
+        const val WITHOUT_PRIORITY_JSON = """{"messages":[""" +
+            """{"messageId":1,"messageInstanceId":11,"displayRules":{}},""" +
+            """{"messageId":2,"messageInstanceId":12,"displayRules":{},"iid":"$DELIVERY_IID",""" +
+            """"expiresAt":"2026-11-14T10:00:00Z"}]}"""
         val SEGMENT_RULES: JsonObject = JsonParser.parseString(
             """{"ASYNC":{"IS_IN_SEGMENT":{"enabled":true,"segmentId":42}}}"""
         ).asJsonObject

@@ -1,14 +1,60 @@
 # Changelog
 
-## Unreleased
+## 2.13.0
+
+### Changed
+
+- An in-app message closes only on its close action (a button's close action, the close icon or a swipe). A button
+  that only tracks a click, or hands a link's custom data to the app, keeps the in-app on screen. Before, any click or
+  link closed the in-app.
+
+### Fixed
+
+- An in-app button that tracks a click and opens a link opens the link again (since 2.11.0). The in-app sends one
+  message per action of the tapped button (the click, then the close, then the link); the SDK closed the in-app on
+  the click and dropped what followed. Every click and link the in-app sends is now handled, also after its close
+  action: each is sent as a clicked interaction and every link is opened or handed to the custom data receiver.
+
+## 2.12.1
+
+### Fixed
+
+- Apps whose `Application` doesn't implement `Configuration.Provider` no longer crash with "WorkManager needs to be
+  initialized via a ContentProvider#onCreate() or an Application#onCreate()" when Android starts the process only to
+  run a scheduled WorkManager job (`SystemJobService`), for example the SDK's periodic background sync after the app
+  was swiped away (since 2.11.0). The SDK initializes WorkManager while it is created at app startup again, before
+  the system can start the job's service, instead of later on a background thread.
+
+## 2.12.0
 
 ### Added
 
 - `Reteno.useDeviceLanguage()` stops using the `languageCode` set in user attributes as the device's language and
   returns to automatic detection. The contact keeps the last `languageCode` it was given. Without such a
   `languageCode` the call does nothing.
+- In-app messages a workflow sends to one contact. The in-app list can now contain such deliveries next to ordinary
+  in-app messages, each with the interaction id (`iid`) the server assigned, an expiry and a priority. Before a
+  delivery is shown, its content and personalisation are loaded from the server again; a delivery the server no
+  longer offers is skipped and the next eligible in-app message is shown instead. Its opened and failed
+  interactions are sent with the server's `iid` and `serverAssignedIid: true`, and clicks with the server's `iid`.
+  A delivery is shown at most once: it is not offered again after it was opened or failed, after it expired, or after
+  the external user id changed. Deliveries are never stored for offline display. The SDK version must be allowed for
+  deliveries on the server.
 
 ### Changed
+
+- In-app messages with a higher server priority are shown first; among equal priorities the newest message wins, as
+  before.
+- An in-app message counts as opened (the opened interaction and the show counted by frequency rules) when it is
+  presented on screen, not when its content has loaded. An in-app message whose screen never becomes ready is no
+  longer reported as opened.
+- The local database moves to version 12: in-app interactions waiting to be sent store whether the server assigned
+  their `iid`. Stored rows are kept and read as SDK-generated.
+- Models that were public only for technical reasons gained fields, which changes their constructors and `copy`:
+  `InAppMessage` (`delivery`, `priority`), `InAppMessageResponse` (`iid`, `expiresAt`, `priority`),
+  `InAppMessageContent` (`iid`, `personalisation`), `InAppMessagesContentRequest` (`messages`;
+  `messageInstanceIds` is now nullable), `InAppInteraction` and `InAppInteractionDb` (`serverAssignedIid`). New:
+  `InAppDelivery`, `InAppDeliveryContentRequest`.
 
 - The device's `languageCode` follows the language the app shows instead of `Locale.getDefault()`, which Android
   resets to the system language on every configuration change, so the device language flipped between the app's and
@@ -31,14 +77,21 @@
 
 ### Fixed
 
-- Apps whose `Application` doesn't implement `Configuration.Provider` no longer crash with "WorkManager needs to be
-  initialized via a ContentProvider#onCreate() or an Application#onCreate()" when Android starts the process only to
-  run a scheduled WorkManager job (`SystemJobService`), for example the SDK's periodic background sync after the app
-  was swiped away (since 2.11.0). The SDK initializes WorkManager while it is created at app startup again, before
-  the system can start the job's service, instead of later on a background thread.
 - Responses sent with `Content-Encoding: gzip` are unpacked before they are read. Requests with a body (POST, PUT)
   ask for gzip explicitly, so Android's HTTP stack passed such answers on still compressed and they could not be
   read.
+- The in-app base HTML is updated again when a new version is published. 2.12.0 asked for gzip on HEAD requests too:
+  the version check of the base HTML is one, the CDN answered it with `Content-Encoding: gzip` and no body, and
+  reading that empty answer failed, so apps kept the HTML bundled with the SDK or downloaded before. HEAD requests no
+  longer ask for gzip, and their answers are never read as a body.
+- Cached in-app messages and their show history are no longer lost when the app is stopped while the cache is being
+  rewritten, so an in-app message limited by a frequency rule (for example once per app) is not shown again. The cache
+  is replaced in one database transaction.
+- The in-app base HTML bundled with the SDK is updated to the version the CDN serves (`20261202-0949-1136f35`). Apps
+  show in-app messages with the bundled HTML until the first download succeeds, and keep it when the download fails
+  (always in 2.12.0 and 2.12.1). The old bundled HTML put the text of an in-app message, personalisation included,
+  into the page without sanitizing it; the new one removes scripts, styles and event handlers from that text, as the
+  CDN version does.
 - Opening the app from a push notification on Android 12+ (apps targeting API 31+) shows the app's own splash screen
   again. The activity that handles the click (`RetenoNotificationClickedActivity`) is now translucent and finishes
   before it opens the app or the link, so Android shows the splash screen of the opened activity (for example

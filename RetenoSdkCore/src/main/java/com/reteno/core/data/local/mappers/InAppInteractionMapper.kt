@@ -9,5 +9,6 @@ fun InAppInteraction.toDb() = InAppInteractionDb(
     time = time.formatToRemote(),
     messageInstanceId = messageInstanceId,
     status = status.name,
-    statusDescription = statusDescription
+    statusDescription = statusDescription,
+    serverAssignedIid = serverAssignedIid
 )

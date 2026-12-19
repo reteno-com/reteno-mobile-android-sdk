@@ -215,6 +215,19 @@ internal class LocalMappersTest {
     }
 
     @Test
+    fun `should store server-assigned flag of in-app interaction`() = runUnitTest {
+        given()
+        val interaction = InAppInteraction("in-app-1", OCCURRED, 7, InAppInteractionStatus.OPENED)
+            .copy(serverAssignedIid = true)
+
+        whenn()
+        val stored = interaction.toDb()
+
+        then()
+        assertEquals(true, stored.serverAssignedIid)
+    }
+
+    @Test
     fun `should store every log event field and level`() = runUnitTest {
         given()
         val event = stubRetenoLogEvent()

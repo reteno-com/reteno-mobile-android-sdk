@@ -14,6 +14,7 @@ import com.reteno.core.fixtures.stubDeviceId
 import com.reteno.core.fixtures.testDispatchers
 import com.reteno.core.internal.action.device.ContactSession
 import com.reteno.core.internal.action.device.CurrentDevice
+import com.reteno.core.internal.iam.InAppMessagesStateImpl
 import com.reteno.core.lifecycle.RetenoSessionHandler
 import io.mockk.coEvery
 import io.mockk.every
@@ -38,6 +39,7 @@ internal class UserActionFixture(scope: TestScope, suffix: String? = null) {
         get() = remoteLog.infos
     val sessionHandler = mockk<RetenoSessionHandler>()
     var sessionClearedOnIo: Boolean? = null
+    val inAppState = InAppMessagesStateImpl()
     val writer = ContactWriter(
         configRepository = configRepository,
         usersDb = usersDb,
@@ -48,6 +50,7 @@ internal class UserActionFixture(scope: TestScope, suffix: String? = null) {
         sdk = sdk,
         sessionHandler = sessionHandler,
         remoteLog = remoteLog,
+        inAppState = inAppState,
         dispatchers = dispatchers
     )
 
